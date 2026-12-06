@@ -111,6 +111,65 @@ Recommended fix: Start Docker Desktop or configure an inbound Jenkins agent / ap
                 bat "docker images ${DOCKER_IMAGE}"
             }
         }
+
+        stage('Deploy to Docker') {
+            steps {
+                script {
+                    def envFile = '.env'
+                    if (!fileExists(envFile)) {
+                        def hostEnv = 'C:\\Projects\\Atm_Management_System\\.env'
+                        def hostEnvRc = bat(script: "@if exist \"${hostEnv}\" (exit /b 0) else (exit /b 1)", returnStatus: true)
+                        if (hostEnvRc != 0) {
+                            error("Environment file not found in workspace (.env) or at ${hostEnv}.")
+                        }
+                        envFile = hostEnv
+                    }
+
+                    def prevImage = ''
+                    def inspectRc = bat(script: '@docker inspect atm-app >nul 2>&1', returnStatus: true)
+                    if (inspectRc == 0) {
+                        prevImage = bat(script: '@docker inspect --format "{{.Config.Image}}" atm-app', returnStdout: true).trim()
+                    }
+                    def prevTag = ''
+                    if (prevImage && prevImage.contains(':')) {
+                        prevTag = prevImage.substring(prevImage.lastIndexOf(':') + 1)
+                    }
+                    echo "Current atm-app image before deploy: ${prevImage ?: 'none'} (rollback tag: ${prevTag ?: 'none'})"
+
+                    def deployFailed = false
+                    def failureReason = ''
+                    try {
+                        withEnv(["APP_IMAGE_TAG=${env.BUILD_NUMBER}"]) {
+                            bat "docker compose --env-file \"${envFile}\" -f devops/docker/docker-compose.yml up -d --no-deps --no-build --force-recreate atm-app"
+                        }
+                        if (!waitForContainerHealthy('atm-app', 420)) {
+                            deployFailed = true
+                            failureReason = "Container atm-app did not become healthy within 7 minutes for tag ${env.BUILD_NUMBER}."
+                        } else {
+                            echo "Deployment succeeded: atm-app is healthy with ${DOCKER_IMAGE}:${env.BUILD_NUMBER} on host port 8083."
+                        }
+                    } catch (Exception ex) {
+                        deployFailed = true
+                        failureReason = "Deployment step failed: ${ex.getMessage()}"
+                    }
+
+                    if (deployFailed) {
+                        echo "WARNING: ${failureReason}"
+                        if (prevTag) {
+                            echo "Initiating automatic rollback of atm-app to previous tag: ${prevTag}"
+                            withEnv(["APP_IMAGE_TAG=${prevTag}"]) {
+                                bat "docker compose --env-file \"${envFile}\" -f devops/docker/docker-compose.yml up -d --no-deps --no-build --force-recreate atm-app"
+                            }
+                            def rollbackHealthy = waitForContainerHealthy('atm-app', 420)
+                            echo "Rollback status for ${DOCKER_IMAGE}:${prevTag}: ${rollbackHealthy ? 'HEALTHY' : 'FAILED'}"
+                        } else {
+                            echo 'Rollback skipped: no previous atm-app image tag detected.'
+                        }
+                        error("Deployment verification failed: ${failureReason}")
+                    }
+                }
+            }
+        }
     }
 
     post {
@@ -132,4 +191,24 @@ def runMaven(String goals) {
     def cmd = useWrapper ? "call mvnw.cmd -B ${goals}" : "call mvn -B ${goals}"
     echo "Executing: ${cmd}"
     bat cmd
+}
+
+boolean waitForContainerHealthy(String containerName, int timeoutSeconds) {
+    int intervalSeconds = 10
+    int maxAttempts = timeoutSeconds.intdiv(intervalSeconds)
+    for (int i = 1; i <= maxAttempts; i++) {
+        def state = bat(
+            script: "@docker inspect --format \"{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}\" ${containerName} 2>nul",
+            returnStdout: true
+        ).trim()
+        echo "Health check [${i}/${maxAttempts}] for ${containerName}: ${state ?: 'unknown'}"
+        if (state == 'healthy') {
+            return true
+        }
+        if (state == 'unhealthy' || state == 'exited' || state == 'dead') {
+            return false
+        }
+        sleep(time: intervalSeconds, unit: 'SECONDS')
+    }
+    return false
 }
