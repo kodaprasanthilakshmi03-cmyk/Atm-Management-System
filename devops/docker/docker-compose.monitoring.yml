@@ -1,0 +1,95 @@
+name: atm-monitoring
+
+services:
+  atm-prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: atm-prometheus
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=15d"
+    volumes:
+      - ../prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - atm_prometheus_data:/prometheus
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - atm-monitoring-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:9090/-/healthy || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  atm-grafana:
+    image: grafana/grafana:11.3.0
+    container_name: atm-grafana
+    restart: unless-stopped
+    ports:
+      - "3001:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/atm-devops-dashboard.json
+    volumes:
+      - ../grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - atm_grafana_data:/var/lib/grafana
+    depends_on:
+      atm-prometheus:
+        condition: service_healthy
+    networks:
+      - atm-monitoring-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:3000/api/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  atm-monitoring-portal:
+    build:
+      context: ../monitoring-portal
+      dockerfile: Dockerfile
+    image: atm-monitoring-portal:1.0.0
+    container_name: atm-monitoring-portal
+    restart: unless-stopped
+    ports:
+      - "3002:3002"
+    environment:
+      PORT: "3002"
+      ATM_HEALTH_URL: http://host.docker.internal:8082/actuator/health
+      PROMETHEUS_URL: http://atm-prometheus:9090
+      JENKINS_URL: http://host.docker.internal:8080
+      JENKINS_JOB: ${JENKINS_JOB:-ATM-Management-System-CI-CD}
+      JENKINS_USER: ${JENKINS_USER:-}
+      JENKINS_API_TOKEN: ${JENKINS_API_TOKEN:-}
+      REPORTS_DIR: /reports
+    volumes:
+      - ../../reports:/reports:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      atm-prometheus:
+        condition: service_healthy
+    networks:
+      - atm-monitoring-net
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://localhost:3002/api/monitor/health').read()\" || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  atm_prometheus_data:
+    name: atm_prometheus_data
+  atm_grafana_data:
+    name: atm_grafana_data
+
+networks:
+  atm-monitoring-net:
+    name: atm-monitoring-net
+    driver: bridge

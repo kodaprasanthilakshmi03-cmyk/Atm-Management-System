@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ATM Management System — DevOps Monitoring Center</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-icon"><i class="bi bi-activity"></i></div>
+        <div>
+          <div class="brand-title">ATM MANAGEMENT SYSTEM</div>
+          <div class="brand-sub">DEVOPS MONITORING CENTER</div>
+        </div>
+      </div>
+
+      <nav class="nav-list">
+        <a href="#overview" class="nav-item active"><i class="bi bi-grid-1x2-fill"></i> System Overview</a>
+        <a href="#health" class="nav-item"><i class="bi bi-heart-pulse-fill"></i> ATM App Health</a>
+        <a href="#jvm" class="nav-item"><i class="bi bi-cpu-fill"></i> JVM Monitoring</a>
+        <a href="#database" class="nav-item"><i class="bi bi-database-fill-check"></i> Database Monitoring</a>
+        <a href="#api" class="nav-item"><i class="bi bi-speedometer2"></i> API Performance</a>
+        <a href="#jenkins" class="nav-item"><i class="bi bi-gear-wide-connected"></i> Jenkins CI/CD</a>
+        <a href="#docker" class="nav-item"><i class="bi bi-box-seam-fill"></i> Docker Status</a>
+        <a href="#security" class="nav-item"><i class="bi bi-shield-lock-fill"></i> Security Reports</a>
+      </nav>
+
+      <div class="sidebar-links">
+        <div class="links-label">Infrastructure Links</div>
+        <a href="http://localhost:8082" target="_blank" rel="noopener"><i class="bi bi-bank2"></i> ATM App (:8082)</a>
+        <a href="http://localhost:9090" target="_blank" rel="noopener"><i class="bi bi-bullseye"></i> Prometheus (:9090)</a>
+        <a href="http://localhost:3001" target="_blank" rel="noopener"><i class="bi bi-bar-chart-line-fill"></i> Grafana (:3001)</a>
+        <a href="http://localhost:8080" target="_blank" rel="noopener"><i class="bi bi-diagram-3-fill"></i> Jenkins (:8080)</a>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <h1>ATM Management System — DevOps Monitoring Center</h1>
+          <p class="subtitle">Real-time observability for Nexora ATM (:8082) via Actuator, Micrometer &amp; Prometheus</p>
+        </div>
+        <div class="topbar-actions">
+          <div class="meta-pill" id="lastUpdated">Last updated: loading...</div>
+          <div class="meta-pill mono" id="refreshCountdown">Auto: 15s</div>
+          <button id="refreshBtn" class="btn-refresh" type="button">
+            <i class="bi bi-arrow-clockwise" id="refreshIcon"></i> Refresh Now
+          </button>
+        </div>
+      </header>
+
+      <div id="globalAlert" class="alert-banner hidden"></div>
+
+      <!-- 1. System Overview -->
+      <section id="overview" class="section">
+        <div class="section-header">
+          <h2><i class="bi bi-grid-1x2-fill"></i> 1. System Overview</h2>
+          <span id="overallBadge" class="status-badge pending">CHECKING</span>
+        </div>
+        <div class="kpi-grid">
+          <div class="glass-card kpi">
+            <div class="kpi-label">ATM App (:8082)</div>
+            <div class="kpi-value" id="ovAppStatus">—</div>
+            <div class="kpi-sub" id="ovUptime">Uptime: —</div>
+          </div>
+          <div class="glass-card kpi">
+            <div class="kpi-label">Database (:3306)</div>
+            <div class="kpi-value" id="ovDbStatus">—</div>
+            <div class="kpi-sub" id="ovPoolSub">Hikari Active: —</div>
+          </div>
+          <div class="glass-card kpi">
+            <div class="kpi-label">Prometheus Scrape</div>
+            <div class="kpi-value" id="ovPromStatus">—</div>
+            <div class="kpi-sub" id="ovPromSub">Last scrape: —</div>
+          </div>
+          <div class="glass-card kpi">
+            <div class="kpi-label">Process CPU</div>
+            <div class="kpi-value mono" id="ovCpu">—</div>
+            <div class="kpi-sub" id="ovSysCpu">System CPU: —</div>
+          </div>
+          <div class="glass-card kpi">
+            <div class="kpi-label">JVM Heap Memory</div>
+            <div class="kpi-value mono" id="ovHeap">—</div>
+            <div class="kpi-sub" id="ovHeapMax">Max Heap: —</div>
+          </div>
+          <div class="glass-card kpi">
+            <div class="kpi-label">Total HTTP Requests</div>
+            <div class="kpi-value mono" id="ovRequests">—</div>
+            <div class="kpi-sub" id="ovErrors">4xx: — | 5xx: —</div>
+          </div>
+          <div class="glass-card kpi">
+            <div class="kpi-label">Avg / p95 Response</div>
+            <div class="kpi-value mono" id="ovLatency">—</div>
+            <div class="kpi-sub" id="ovRps">RPS: —</div>
+          </div>
+          <div class="glass-card kpi">
+            <div class="kpi-label">Jenkins (:8080)</div>
+            <div class="kpi-value" id="ovJenkins">—</div>
+            <div class="kpi-sub" id="ovJenkinsSub">Pipeline status</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. ATM Application Health -->
+      <section id="health" class="section">
+        <div class="section-header">
+          <h2><i class="bi bi-heart-pulse-fill"></i> 2. ATM Application Health (/actuator/health)</h2>
+          <span id="healthBadge" class="status-badge pending">—</span>
+        </div>
+        <div class="component-grid" id="healthComponents"></div>
+      </section>
+
+      <!-- 3. JVM Monitoring -->
+      <section id="jvm" class="section">
+        <div class="section-header">
+          <h2><i class="bi bi-cpu-fill"></i> 3. JVM Monitoring</h2>
+          <span class="mono muted" id="jvmThreadBadge">Threads: —</span>
+        </div>
+        <div class="chart-grid">
+          <div class="glass-card chart-card">
+            <h3>JVM Memory Usage (MB)</h3>
+            <div class="chart-wrap"><canvas id="jvmMemoryChart"></canvas></div>
+          </div>
+          <div class="glass-card chart-card">
+            <h3>Process &amp; System CPU (%)</h3>
+            <div class="chart-wrap"><canvas id="cpuChart"></canvas></div>
+          </div>
+        </div>
+        <div class="mini-stats" id="jvmStatsRow"></div>
+      </section>
+
+      <!-- 4. Database Monitoring -->
+      <section id="database" class="section">
+        <div class="section-header">
+          <h2><i class="bi bi-database-fill-check"></i> 4. Database Monitoring (MySQL + HikariCP)</h2>
+          <span id="dbBadge" class="status-badge pending">—</span>
+        </div>
+        <div class="chart-grid">
+          <div class="glass-card chart-card">
+            <h3>HikariCP Connections (Active vs Idle)</h3>
+            <div class="chart-wrap"><canvas id="hikariChart"></canvas></div>
+          </div>
+          <div class="glass-card metrics-card" id="dbDetailsCard"></div>
+        </div>
+      </section>
+
+      <!-- 5. API Performance -->
+      <section id="api" class="section">
+        <div class="section-header">
+          <h2><i class="bi bi-speedometer2"></i> 5. API Performance</h2>
+          <span class="mono muted" id="apiLatencyBadge">p95: —</span>
+        </div>
+        <div class="chart-grid">
+          <div class="glass-card chart-card">
+            <h3>HTTP Request Throughput (req/sec) &amp; p95 Latency (ms)</h3>
+            <div class="chart-wrap"><canvas id="apiChart"></canvas></div>
+          </div>
+          <div class="glass-card table-card">
+            <h3>Observed Endpoints (Real Micrometer Counters)</h3>
+            <div class="table-scroll">
+              <table>
+                <thead>
+                  <tr><th>Method</th><th>URI</th><th>Status</th><th>Count</th></tr>
+                </thead>
+                <tbody id="endpointsTableBody">
+                  <tr><td colspan="4" class="muted">Waiting for Prometheus scrape...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. Jenkins CI/CD Status & 7. Docker Status & 8. Security Scan Reports -->
+      <section class="triple-grid">
+        <div id="jenkins" class="glass-card integration-card">
+          <div class="section-header">
+            <h2><i class="bi bi-gear-wide-connected"></i> 6. Jenkins CI/CD Status</h2>
+            <span id="jenkinsBadge" class="status-badge pending">—</span>
+          </div>
+          <div id="jenkinsContent" class="integration-body">Loading...</div>
+        </div>
+
+        <div id="docker" class="glass-card integration-card">
+          <div class="section-header">
+            <h2><i class="bi bi-box-seam-fill"></i> 7. Docker Status</h2>
+            <span id="dockerBadge" class="status-badge info">NATIVE RUNTIME</span>
+          </div>
+          <div id="dockerContent" class="integration-body">Loading...</div>
+        </div>
+
+        <div id="security" class="glass-card integration-card">
+          <div class="section-header">
+            <h2><i class="bi bi-shield-lock-fill"></i> 8. Security Scan Reports (Trivy)</h2>
+            <span id="securityBadge" class="status-badge pending">—</span>
+          </div>
+          <div id="securityContent" class="integration-body">Loading...</div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -31,3 +31,17 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### Environment & Secrets ###
+.env
+.env.*
+!.env.example
+
+### User Uploads & Security Reports ###
+uploads/*
+!uploads/.gitkeep
+reports/
+trivy-report*
+
+### Logs ###
+*.log
